@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Dynamic dashboard visualising and managing customer throughput data via SQLite.">
+  <title>Customer Throughput Management Dashboard</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- ApexCharts -->
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+
+  <!-- SheetJS (for client-side Excel and CSV parsing and generation) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="index.css">
+</head>
+
+<body>
+
+  <!-- Main Container -->
+  <div class="app-container">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <i class="fa-solid fa-chart-line-up logo-icon"></i>
+          <span class="logo-text">PortMetrics</span>
+        </div>
+      </div>
+
+      <div class="sidebar-menu">
+        <!-- Navigation Menu Tabs -->
+        <nav class="nav-links">
+          <button class="nav-link active" id="btn-tab-dashboard">
+            <i class="fa-solid fa-chart-pie nav-icon"></i>
+            <span>Dashboard</span>
+          </button>
+          <button class="nav-link" id="btn-tab-management">
+            <i class="fa-solid fa-database nav-icon"></i>
+            <span>Data Management</span>
+          </button>
+        </nav>
+
+        <hr class="sidebar-divider">
+
+        <!-- Sidebar Filters (Synced across views where applicable) -->
+        <div class="filter-group">
+          <label class="filter-label"><i class="fa-regular fa-calendar filter-icon"></i> Year</label>
+          <div class="filter-buttons" id="year-filters">
+            <button class="filter-btn active" data-year="2026">2026</button>
+            <button class="filter-btn" data-year="2025">2025</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label"><i class="fa-solid fa-box filter-icon"></i> Unit</label>
+          <div class="filter-buttons" id="unit-filters">
+            <button class="filter-btn active" data-unit="TEUS">TEUs</button>
+            <button class="filter-btn" data-unit="BOXES">Boxes</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="sync-btn" class="sync-button">
+          <i class="fa-solid fa-arrows-rotate"></i>
+          <span>Sync Google Sheets</span>
+        </button>
+        <div class="sync-time" id="last-updated-text">
+          Last synced: Loading...
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+
+      <!-- Top Navigation/Header -->
+      <header class="content-header">
+        <div class="header-titles">
+          <h1 id="view-title">Customer Throughput Dashboard</h1>
+          <p id="view-subtitle" class="header-subtitle">Interactive customer logistics analysis and performance metrics
+          </p>
+        </div>
+        <div class="theme-toggle-wrapper">
+          <div class="pill-badge" id="active-filters-badge">
+            <span class="badge-dot"></span>
+            <span id="badge-text">2026 • TEUs</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- VIEW 1: DASHBOARD VISUALIZATIONS -->
+      <div id="tab-view-dashboard" class="tab-view active">
+        <!-- KPI Metrics Cards Row -->
+        <section class="kpi-grid">
+          <!-- Card 1: Total Export -->
+          <div class="kpi-card export-glow">
+            <div class="kpi-card-header">
+              <span class="kpi-title">Total Export</span>
+              <div class="kpi-icon-wrapper export-bg">
+                <i class="fa-solid fa-arrow-up-from-bracket"></i>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-export">0</div>
+            <div class="kpi-footer">
+              <span class="kpi-footer-label" id="kpi-export-sub">Export Volume</span>
+            </div>
+          </div>
+
+          <!-- Card 2: Total Import -->
+          <div class="kpi-card import-glow">
+            <div class="kpi-card-header">
+              <span class="kpi-title">Total Import</span>
+              <div class="kpi-icon-wrapper import-bg">
+                <i class="fa-solid fa-arrow-down-to-bracket"></i>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-import">0</div>
+            <div class="kpi-footer">
+              <span class="kpi-footer-label" id="kpi-import-sub">Import Volume</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Total Export Import -->
+          <div class="kpi-card total-glow">
+            <div class="kpi-card-header">
+              <span class="kpi-title">Total Throughput</span>
+              <div class="kpi-icon-wrapper total-bg">
+                <i class="fa-solid fa-shuffle"></i>
+              </div>
+            </div>
+            <div class="kpi-value" id="kpi-total">0</div>
+            <div class="kpi-footer">
+              <span class="kpi-footer-label" id="kpi-total-sub">Combined Volume</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Visualizations Grid 1 -->
+        <section class="charts-grid-row">
+          <!-- Throughput Composition Donut Chart -->
+          <div class="chart-card donut-section">
+            <h2 class="chart-title">Throughput Composition</h2>
+            <p class="chart-subtitle">Breakdown of Export & Import by FCL (Full) vs MTY (Empty)</p>
+            <div class="chart-wrapper">
+              <div id="composition-donut-chart"></div>
+            </div>
+          </div>
+
+          <!-- Top 10 Export + Import Customers Chart -->
+          <div class="chart-card">
+            <h2 class="chart-title">Top 10 Export & Import Customers</h2>
+            <p class="chart-subtitle">Ranked by combined throughput volume</p>
+            <div class="chart-wrapper">
+              <div id="top10-total-chart"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Visualizations Grid 2 -->
+        <section class="charts-grid-row">
+          <!-- Top 10 Export Customers Chart -->
+          <div class="chart-card">
+            <h2 class="chart-title">Top 10 Export Customers</h2>
+            <p class="chart-subtitle">Ranked by total export volume</p>
+            <div class="chart-wrapper">
+              <div id="top10-export-chart"></div>
+            </div>
+          </div>
+
+          <!-- Top 10 Import Customers Chart -->
+          <div class="chart-card">
+            <h2 class="chart-title">Top 10 Import Customers</h2>
+            <p class="chart-subtitle">Ranked by total import volume</p>
+            <div class="chart-wrapper">
+              <div id="top10-import-chart"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIEW 2: DATA MANAGEMENT (CRUD, IMPORT/EXPORT) -->
+      <div id="tab-view-management" class="tab-view">
+        <section class="management-controls">
+          <!-- Action Buttons Bar -->
+          <div class="actions-bar">
+            <button id="btn-add-customer" class="action-button primary-btn">
+              <i class="fa-solid fa-plus"></i>
+              <span>Tambah Data</span>
+            </button>
+
+            <div class="file-operations">
+              <!-- Hidden input for imports -->
+              <input type="file" id="import-file" accept=".csv, .xlsx, .xls" style="display: none;">
+
+              <button id="btn-import-file" class="action-button secondary-btn">
+                <i class="fa-solid fa-file-import"></i>
+                <span>Import CSV/Excel</span>
+              </button>
+              <button id="btn-export-csv" class="action-button secondary-btn">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Export CSV</span>
+              </button>
+              <button id="btn-export-xlsx" class="action-button secondary-btn">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>Export Excel</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Advanced Filtering Section -->
+          <div class="filter-panel-card">
+            <h3 class="panel-title"><i class="fa-solid fa-filter"></i> Advanced Filters</h3>
+            <div class="filters-grid">
+              <!-- Search bar by name -->
+              <div class="filter-input-group">
+                <label>Nama Customer</label>
+                <div class="search-bar">
+                  <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                  <input type="text" id="mgmt-search" placeholder="Cari nama customer...">
+                </div>
+              </div>
+
+              <!-- Minimum Export Total filter -->
+              <div class="filter-input-group">
+                <label>Min. Export Total: <span id="val-min-export">0</span></label>
+                <input type="range" id="range-min-export" min="0" max="5000" step="50" value="0" class="styled-range">
+              </div>
+
+              <!-- Minimum Import Total filter -->
+              <div class="filter-input-group">
+                <label>Min. Import Total: <span id="val-min-import">0</span></label>
+                <input type="range" id="range-min-import" min="0" max="5000" step="50" value="0" class="styled-range">
+              </div>
+
+              <!-- Minimum Total Throughput filter -->
+              <div class="filter-input-group">
+                <label>Min. Total Throughput: <span id="val-min-total">0</span></label>
+                <input type="range" id="range-min-total" min="0" max="10000" step="100" value="0" class="styled-range">
+              </div>
+            </div>
+
+            <div class="panel-footer-actions">
+              <button id="btn-reset-mgmt-filters" class="text-btn">
+                <i class="fa-solid fa-arrow-rotate-left"></i> Reset Advanced Filters
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Customer Table CRUD Section -->
+        <section class="data-table-section">
+          <div class="table-container">
+            <table class="customer-table" id="mgmt-data-table">
+              <thead>
+                <tr>
+                  <th style="width: 60px;">Rank</th>
+                  <th class="sortable text-left" data-sort="name">Customer Name <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="e_fcl">Export FCL <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="e_mty">Export MTY <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="export">Export Total <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="i_fcl">Import FCL <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="i_mty">Import MTY <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right" data-sort="import">Import Total <i
+                      class="fa-solid fa-sort sort-indicator"></i></th>
+                  <th class="sortable text-right active-sort" data-sort="total">Total Throughput <i
+                      class="fa-solid fa-sort-down sort-indicator"></i></th>
+                  <th style="width: 120px;" class="text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="mgmt-table-body">
+                <!-- Content filled dynamically by JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Table Pagination -->
+          <div class="pagination-wrapper">
+            <div class="pagination-info" id="mgmt-pagination-status">
+              Showing 0 to 0 of 0 customers
+            </div>
+            <div class="pagination-controls" id="mgmt-pagination-buttons">
+              <!-- Buttons filled dynamically -->
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- CRUD MODAL: ADD / EDIT CUSTOMER -->
+  <div class="modal-backdrop" id="customer-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Tambah Customer Record</h2>
+        <button class="close-modal-btn" id="btn-close-modal"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form id="customer-form" novalidate>
+        <input type="hidden" id="form-customer-id">
+
+        <div class="modal-body">
+          <!-- Customer Name -->
+          <div class="form-group-full">
+            <label for="form-name" class="required-label">Nama Customer</label>
+            <input type="text" id="form-name" placeholder="Masukkan nama customer..." required>
+            <span class="invalid-feedback">Nama customer wajib diisi.</span>
+          </div>
+
+          <!-- Year & Unit Row -->
+          <div class="form-row">
+            <div class="form-group-half">
+              <label for="form-year" class="required-label">Tahun</label>
+              <select id="form-year" required>
+                <option value="2026">2026</option>
+                <option value="2025">2025</option>
+              </select>
+            </div>
+
+            <div class="form-group-half">
+              <label for="form-unit" class="required-label">Unit</label>
+              <select id="form-unit" required>
+                <option value="TEUS">TEUs</option>
+                <option value="BOXES">Boxes</option>
+              </select>
+            </div>
+          </div>
+
+          <hr class="form-divider">
+
+          <!-- Export FCL & MTY Row -->
+          <div class="form-row">
+            <div class="form-group-half">
+              <label for="form-e-fcl" class="required-label">Export FCL</label>
+              <input type="number" id="form-e-fcl" min="0" step="0.1" value="0.0" required>
+              <span class="invalid-feedback">Isi dengan nilai non-negatif.</span>
+            </div>
+
+            <div class="form-group-half">
+              <label for="form-e-mty" class="required-label">Export MTY</label>
+              <input type="number" id="form-e-mty" min="0" step="0.1" value="0.0" required>
+              <span class="invalid-feedback">Isi dengan nilai non-negatif.</span>
+            </div>
+          </div>
+
+          <!-- Import FCL & MTY Row -->
+          <div class="form-row">
+            <div class="form-group-half">
+              <label for="form-i-fcl" class="required-label">Import FCL</label>
+              <input type="number" id="form-i-fcl" min="0" step="0.1" value="0.0" required>
+              <span class="invalid-feedback">Isi dengan nilai non-negatif.</span>
+            </div>
+
+            <div class="form-group-half">
+              <label for="form-i-mty" class="required-label">Import MTY</label>
+              <input type="number" id="form-i-mty" min="0" step="0.1" value="0.0" required>
+              <span class="invalid-feedback">Isi dengan nilai non-negatif.</span>
+            </div>
+          </div>
+
+          <hr class="form-divider">
+
+          <!-- Dynamic Live Totals Area (Read-Only) -->
+          <div class="live-totals-card">
+            <h4 class="totals-title"><i class="fa-solid fa-calculator"></i> Kalkulasi Live</h4>
+            <div class="totals-grid">
+              <div class="total-item">
+                <span class="total-label">Export Total:</span>
+                <span class="total-number" id="form-calc-export">0,00</span>
+              </div>
+              <div class="total-item">
+                <span class="total-label">Import Total:</span>
+                <span class="total-number" id="form-calc-import">0,00</span>
+              </div>
+              <div class="total-item highlight">
+                <span class="total-label">Total Throughput:</span>
+                <span class="total-number" id="form-calc-total">0,00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-cancel" id="btn-cancel-modal">Batal</button>
+          <button type="submit" class="btn-submit" id="btn-save-customer">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS CONTAINER -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Syncing Overlay Loader -->
+  <div class="overlay" id="sync-overlay">
+    <div class="loader-content">
+      <div class="spinner">
+        <i class="fa-solid fa-circle-notch fa-spin"></i>
+      </div>
+      <h2>Syncing Data</h2>
+      <p id="overlay-message">Fetching and processing latest records from Google Sheets...</p>
+    </div>
+  </div>
+
+  <!-- Script JS -->
+  <script src="app.js"></script>
+</body>
+
+</html>
